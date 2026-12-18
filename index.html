@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>寶石消消樂 | Match-3 Game</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC 與 Fredoka 增添圓潤可愛感 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 全域字體與背景設計 */
+        body {
+            font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+            background: radial-gradient(circle at 50% 0%, #3b1d60 0%, #1e1338 55%, #110b22 100%);
+            color: #ffffff;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            overflow-x: hidden;
+        }
+
+        /* 玻璃擬態卡片 */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+
+        /* 棋盤容器 */
+        #board-container {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            aspect-ratio: 1 / 1;
+            background: rgba(15, 10, 30, 0.65);
+            border-radius: 20px;
+            border: 3px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 0 24px rgba(0, 0, 0, 0.6);
+            padding: 8px;
+            touch-action: none; /* 防止滑動棋盤時觸發頁面滾動 */
+        }
+
+        /* 棋盤底層格紋 */
+        #board-grid-bg {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            width: 100%;
+            height: 100%;
+            gap: 2px;
+        }
+
+        .grid-cell-bg {
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.035);
+        }
+        .grid-cell-bg:nth-child(even) {
+            background: rgba(255, 255, 255, 0.065);
+        }
+
+        /* 寶石圖塊層 */
+        #gems-layer {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            right: 8px;
+            bottom: 8px;
+            pointer-events: auto;
+        }
+
+        .gem {
+            position: absolute;
+            width: 12.5%;
+            height: 12.5%;
+            padding: 4px;
+            box-sizing: border-box;
+            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), left 0.22s cubic-bezier(0.22, 1, 0.36, 1), top 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
+            cursor: pointer;
+            z-index: 10;
+            will-change: transform, left, top;
+        }
+
+        .gem-inner {
+            width: 100%;
+            height: 100%;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 2px 4px rgba(255, 255, 255, 0.35);
+        }
+
+        /* 寶石懸停與選中狀態 */
+        .gem:hover .gem-inner {
+            transform: scale(1.06);
+            filter: brightness(1.12);
+        }
+
+        .gem.selected {
+            z-index: 20;
+        }
+        .gem.selected .gem-inner {
+            transform: scale(1.12);
+            box-shadow: 0 0 0 3px #ffffff, 0 0 18px rgba(255, 255, 255, 0.85);
+            animation: pulse-selected 0.8s infinite alternate ease-in-out;
+        }
+
+        @keyframes pulse-selected {
+            from { transform: scale(1.08); }
+            to { transform: scale(1.16); }
+        }
+
+        /* 提示動畫 */
+        .gem.hint .gem-inner {
+            animation: hint-bounce 0.7s infinite alternate ease-in-out;
+            box-shadow: 0 0 0 3px #fde047, 0 0 20px #fde047;
+        }
+
+        @keyframes hint-bounce {
+            0% { transform: scale(0.95) rotate(-4deg); filter: brightness(1); }
+            100% { transform: scale(1.12) rotate(4deg); filter: brightness(1.3); }
+        }
+
+        /* 消除動畫 */
+        .gem.matched {
+            z-index: 30;
+            pointer-events: none;
+        }
+        .gem.matched .gem-inner {
+            animation: pop-out 0.28s cubic-bezier(0.36, 0, 0.66, -0.56) forwards;
+        }
+
+        @keyframes pop-out {
+            0% { transform: scale(1); opacity: 1; filter: brightness(1.8); }
+            45% { transform: scale(1.25); opacity: 1; }
+            100% { transform: scale(0); opacity: 0; }
+        }
+
+        /* 交換失敗震動動畫 */
+        .shake {
+            animation: board-shake 0.35s ease-in-out;
+        }
+
+        @keyframes board-shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-6px); }
+            40% { transform: translateX(6px); }
+            60% { transform: translateX(-4px); }
+            80% { transform: translateX(4px); }
+        }
+
+        /* 特殊炸彈光環 */
+        .special-h::after, .special-v::after, .special-bomb::after {
+            content: '';
+            position: absolute;
+            inset: 2px;
+            border-radius: 10px;
+            border: 2px solid rgba(255, 255, 255, 0.9);
+            box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.8), 0 0 10px rgba(255, 255, 255, 0.6);
+            pointer-events: none;
+            animation: glow-pulse 1s infinite alternate;
+        }
+
+        .special-badge {
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            width: 18px;
+            height: 18px;
+            border-radius: 999px;
+            background: rgba(0, 0, 0, 0.65);
+            border: 1.5px solid #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            line-height: 1;
+            color: #fde047;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+        }
+
+        @keyframes glow-pulse {
+            from { opacity: 0.55; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1.02); }
+        }
+
+        /* 浮動得分文字 */
+        .floating-text {
+            position: absolute;
+            pointer-events: none;
+            font-weight: 900;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 12px rgba(255, 255, 255, 0.4);
+            z-index: 60;
+            animation: float-up 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            white-space: nowrap;
+        }
+
+        @keyframes float-up {
+            0% { opacity: 0; transform: translate(-50%, 10px) scale(0.6); }
+            20% { opacity: 1; transform: translate(-50%, -10px) scale(1.2); }
+            80% { opacity: 1; transform: translate(-50%, -45px) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -65px) scale(0.85); }
+        }
+
+        /* 爆裂粒子 */
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 55;
+            animation: particle-burst 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes particle-burst {
+            0% { opacity: 1; transform: translate(0, 0) scale(1); }
+            100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.1); }
+        }
+
+        /* 遊戲按鈕質感 */
+        .btn-candy {
+            transition: all 0.15s ease;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 6px 14px rgba(0, 0, 0, 0.25);
+        }
+        .btn-candy:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.08);
+        }
+        .btn-candy:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+        }
+
+        /* 進度條閃光 */
+        .progress-shimmer {
+            background: linear-gradient(90deg, #f43f5e, #fb923c, #facc15, #4ade80, #38bdf8);
+            background-size: 200% 100%;
+            animation: shimmer 3s linear infinite;
+        }
+        @keyframes shimmer {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 200% 50%; }
+        }
+
+        /* 通知 Toast */
+        #toast-msg {
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-3 sm:p-5">
+
+    <!-- 頂部標題與音效開關 -->
+    <header class="w-full max-w-[480px] flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center shadow-lg border border-white/30">
+                <span class="text-xl">💎</span>
+            </div>
+            <div>
+                <h1 class="text-xl sm:text-2xl font-black tracking-wide bg-clip-text text-transparent bg-gradient-to-r from-pink-200 via-yellow-200 to-cyan-200 leading-tight">
+                    寶石消消樂
+                </h1>
+                <p class="text-[11px] text-purple-200/80 font-medium tracking-wider">MATCH-3 DELUXE</p>
+            </div>
+        </div>
+
+        <button id="btn-mute" title="切換音效" class="btn-candy w-11 h-11 rounded-xl glass-panel flex items-center justify-center text-xl hover:bg-white/15">
+            <span id="mute-icon">🔊</span>
+        </button>
+    </header>
+
+    <!-- 遊戲狀態面板 -->
+    <section class="w-full max-w-[480px] glass-panel rounded-2xl p-3 sm:p-4 mb-3">
+        <div class="grid grid-cols-4 gap-2 text-center mb-3">
+            <div class="bg-black/25 rounded-xl py-2 px-1 border border-white/10">
+                <div class="text-[11px] text-purple-200/80 font-semibold">關卡</div>
+                <div id="ui-level" class="text-lg sm:text-xl font-black text-cyan-300">1</div>
+            </div>
+            <div class="bg-black/25 rounded-xl py-2 px-1 border border-white/10">
+                <div class="text-[11px] text-purple-200/80 font-semibold">剩餘步數</div>
+                <div id="ui-moves" class="text-lg sm:text-xl font-black text-amber-300">20</div>
+            </div>
+            <div class="bg-black/25 rounded-xl py-2 px-1 border border-white/10">
+                <div class="text-[11px] text-purple-200/80 font-semibold">分數</div>
+                <div id="ui-score" class="text-lg sm:text-xl font-black text-white">0</div>
+            </div>
+            <div class="bg-black/25 rounded-xl py-2 px-1 border border-white/10">
+                <div class="text-[11px] text-purple-200/80 font-semibold">最高紀錄</div>
+                <div id="ui-best" class="text-lg sm:text-xl font-black text-pink-300">0</div>
+            </div>
+        </div>
+
+        <!-- 目標進度條 -->
+        <div class="space-y-1">
+            <div class="flex justify-between text-xs font-bold px-1">
+                <span class="text-purple-100/90">目標進度</span>
+                <span id="ui-target-text" class="text-yellow-300">0 / 1000</span>
+            </div>
+            <div class="w-full h-3.5 bg-black/40 rounded-full overflow-hidden p-0.5 border border-white/10">
+                <div id="ui-progress" class="h-full w-0 rounded-full progress-shimmer transition-all duration-300 ease-out"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 棋盤區域 -->
+    <main class="w-full max-w-[480px] relative">
+        <!-- 系統提示 Toast (例如：洗牌中、連擊) -->
+        <div id="toast-msg" class="pointer-events-none opacity-0 transform -translate-y-2 absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-black/80 text-yellow-300 border border-yellow-300/50 px-5 py-2 rounded-full text-sm font-black shadow-2xl whitespace-nowrap">
+            提示訊息
+        </div>
+
+        <div id="board-container">
+            <div id="board-grid-bg"></div>
+            <div id="gems-layer"></div>
+        </div>
+    </main>
+
+    <!-- 底部操作按鈕 -->
+    <footer class="w-full max-w-[480px] flex items-center justify-center gap-3 mt-4">
+        <button id="btn-hint" class="btn-candy flex-1 py-3 px-4 rounded-xl bg-gradient-to-b from-amber-400 to-orange-500 text-slate-900 font-black text-sm sm:text-base flex items-center justify-center gap-2 border border-amber-200/50">
+            <span>💡</span> 提示移動
+        </button>
+        <button id="btn-restart" class="btn-candy flex-1 py-3 px-4 rounded-xl bg-gradient-to-b from-pink-500 to-rose-600 text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 border border-pink-300/40">
+            <span>🔄</span> 重新開始
+        </button>
+    </footer>
+
+    <p class="mt-3 text-xs text-purple-200/60 text-center">
+        支援點擊交換、拖曳或手機滑動交換 • 4連線產生<span class="text-yellow-300 font-bold">光束消除</span> • 5連線產生<span class="text-pink-300 font-bold">範圍炸彈</span>
+    </p>
+
+    <!-- 結算彈窗 Modal -->
+    <div id="result-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center border-2 border-white/25 transform scale-95 transition-transform duration-200" id="modal-card">
+            <div id="modal-emoji" class="text-6xl mb-3">🎉</div>
+            <h2 id="modal-title" class="text-2xl sm:text-3xl font-black text-white mb-2">恭喜過關！</h2>
+            <p id="modal-subtitle" class="text-purple-100/80 text-sm mb-5">太棒了，你的消除技巧一流！</p>
+            
+            <div class="bg-black/30 rounded-2xl p-4 mb-6 border border-white/10 space-y-2">
+                <div class="flex justify-between text-sm">
+                    <span class="text-purple-200">本關分數</span>
+                    <span id="modal-score" class="font-black text-yellow-300">0</span>
+                </div>
+                <div class="flex justify-between text-sm">
+                    <span class="text-purple-200">目標分數</span>
+                    <span id="modal-target" class="font-black text-cyan-300">0</span>
+                </div>
+                <div class="flex justify-between text-sm pt-2 border-t border-white/10">
+                    <span class="text-purple-200">歷史最高</span>
+                    <span id="modal-best" class="font-black text-pink-300">0</span>
+                </div>
+            </div>
+
+            <button id="modal-action-btn" class="btn-candy w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-500 text-slate-950 font-black text-lg border border-white/40">
+                下一關 🚀
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. Web Audio API 音效合成引擎
+         * ==========================================
+         */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            // 播放基礎音調
+            playTone(freq, type = 'sine', duration = 0.12, volume = 0.15, slideFreq = null) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideFreq) {
+                    osc.frequency.exponentialRampToValueAtTime(slideFreq, now + duration);
+                }
+
+                gain.gain.setValueAtTime(volume, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(now);
+                osc.stop(now + duration);
+            }
+
+            select() {
+                this.playTone(580, 'sine', 0.08, 0.12, 720);
+            }
+
+            swap() {
+                this.playTone(340, 'triangle', 0.1, 0.1, 480);
+            }
+
+            invalid() {
+                this.playTone(210, 'sawtooth', 0.14, 0.1, 140);
+                setTimeout(() => this.playTone(160, 'sawtooth', 0.14, 0.08, 120), 70);
+            }
+
+            match(combo = 1) {
+                // 隨連擊數提高五聲音階音高
+                const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51];
+                const idx = Math.min(combo - 1, pentatonic.length - 1);
+                const base = pentatonic[idx];
+                this.playTone(base, 'sine', 0.18, 0.16, base * 1.15);
+                setTimeout(() => this.playTone(base * 1.25, 'triangle', 0.16, 0.12), 55);
+            }
+
+            bomb() {
+                this.playTone(180, 'sawtooth', 0.3, 0.18, 45);
+                this.playTone(320, 'square', 0.2, 0.1, 80);
+            }
+
+            win() {
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((n, i) => {
+                    setTimeout(() => this.playTone(n, 'triangle', 0.28, 0.16), i * 110);
+                });
+            }
+
+            lose() {
+                const notes = [392.00, 349.23, 329.63, 261.63];
+                notes.forEach((n, i) => {
+                    setTimeout(() => this.playTone(n, 'sawtooth', 0.26, 0.12), i * 140);
+                });
+            }
+        }
+
+        const sfx = new SoundEngine();
+
+        /**
+         * ==========================================
+         * 2. 寶石視覺定義 (高質感 SVG 與漸層色)
+         * ==========================================
+         */
+        const GEM_TYPES = [
+            {
+                id: 0,
+                name: '紅寶石',
+                bg: 'linear-gradient(135deg, #ff5f6d 0%, #e11d48 100%)',
+                particle: '#fb7185',
+                svg: `<svg viewBox="0 0 64 64" class="w-4/5 h-4/5 drop-shadow">
+                        <polygon points="32,6 56,22 48,54 16,54 8,22" fill="#ffe4e6" opacity="0.28"/>
+                        <polygon points="32,8 52,23 44,52 20,52 12,23" fill="#ff2e55" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+                        <polygon points="32,14 44,24 32,46 20,24" fill="#ff8fa3" opacity="0.65"/>
+                        <polygon points="32,14 20,24 32,24" fill="#ffffff" opacity="0.85"/>
+                      </svg>`
+            },
+            {
+                id: 1,
+                name: '藍寶石',
+                bg: 'linear-gradient(135deg, #38bdf8 0%, #2563eb 100%)',
+                particle: '#60a5fa',
+                svg: `<svg viewBox="0 0 64 64" class="w-4/5 h-4/5 drop-shadow">
+                        <polygon points="32,6 54,32 32,58 10,32" fill="#3b82f6" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+                        <polygon points="32,14 46,32 32,50 18,32" fill="#93c5fd" opacity="0.55"/>
+                        <polygon points="32,14 18,32 32,32" fill="#ffffff" opacity="0.85"/>
+                      </svg>`
+            },
+            {
+                id: 2,
+                name: '祖母綠',
+                bg: 'linear-gradient(135deg, #4ade80 0%, #059669 100%)',
+                particle: '#34d399',
+                svg: `<svg viewBox="0 0 64 64" class="w-4/5 h-4/5 drop-shadow">
+                        <polygon points="20,8 44,8 56,20 56,44 44,56 20,56 8,44 8,20" fill="#10b981" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+                        <rect x="20" y="20" width="24" height="24" rx="3" fill="#6ee7b7" opacity="0.55"/>
+                        <polygon points="20,20 44,20 20,44" fill="#ffffff" opacity="0.75"/>
+                      </svg>`
+            },
+            {
+                id: 3,
+                name: '黃鑽',
+                bg: 'linear-gradient(135deg, #fde047 0%, #f59e0b 100%)',
+                particle: '#facc15',
+                svg: `<svg viewBox="0 0 64 64" class="w-4/5 h-4/5 drop-shadow">
+                        <polygon points="32,6 40,22 58,24 45,36 48,54 32,45 16,54 19,36 6,24 24,22" fill="#fbbf24" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+                        <polygon points="32,12 37,24 50,25 40,34 42,46 32,40" fill="#fef08a" opacity="0.65"/>
+                      </svg>`
+            },
+            {
+                id: 4,
+                name: '紫水晶',
+                bg: 'linear-gradient(135deg, #c084fc 0%, #7e22ce 100%)',
+                particle: '#d8b4fe',
+                svg: `<svg viewBox="0 0 64 64" class="w-4/5 h-4/5 drop-shadow">
+                        <polygon points="32,6 52,18 52,46 32,58 12,46 12,18" fill="#9333ea" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+                        <polygon points="32,14 44,22 44,42 32,50 20,42 20,22" fill="#e9d5ff" opacity="0.45"/>
+                        <polygon points="32,14 20,22 32,32" fill="#ffffff" opacity="0.8"/>
+                      </svg>`
+            },
+            {
+                id: 5,
+                name: '粉紅愛心',
+                bg: 'linear-gradient(135deg, #f9a8d4 0%, #db2777 100%)',
+                particle: '#f472b6',
+                svg: `<svg viewBox="0 0 64 64" class="w-4/5 h-4/5 drop-shadow">
+                        <path d="M32 54 C32 54 10 39 10 23 C10 14 17 8 24 8 C28.5 8 31 10.5 32 13 C33 10.5 35.5 8 40 8 C47 8 54 14 54 23 C54 39 32 54 32 54 Z" fill="#ec4899" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+                        <ellipse cx="22" cy="21" rx="5" ry="3.5" transform="rotate(-30 22 21)" fill="#ffffff" opacity="0.8"/>
+                      </svg>`
+            }
+        ];
+
+        /**
+         * ==========================================
+         * 3. 遊戲核心常數與狀態
+         * ==========================================
+         */
+        const ROWS = 8;
+        const COLS = 8;
+        const STORAGE_BEST_KEY = 'match3_deluxe_best_score_v1';
+
+        let board = []; // 8x8 陣列，存放 { id, type, special, el }
+        let gemIdCounter = 1;
+
+        let score = 0;
+        let level = 1;
+        let targetScore = 1000;
+        let movesLeft = 20;
+        let bestScore = parseInt(localStorage.getItem(STORAGE_BEST_KEY) || '0', 10);
+
+        let isBusy = false; // 動畫/消除進行中鎖定操作
+        let selectedCell = null; // { r, c }
+        let dragStartCell = null;
+        let pointerStartPos = null;
+        let comboCount = 0;
+        let hintCells = [];
+
+        // DOM 元素參照
+        const boardContainer = document.getElementById('board-container');
+        const gridBg = document.getElementById('board-grid-bg');
+        const gemsLayer = document.getElementById('gems-layer');
+        const uiLevel = document.getElementById('ui-level');
+        const uiMoves = document.getElementById('ui-moves');
+        const uiScore = document.getElementById('ui-score');
+        const uiBest = document.getElementById('ui-best');
+        const uiTargetText = document.getElementById('ui-target-text');
+        const uiProgress = document.getElementById('ui-progress');
+        const toastMsg = document.getElementById('toast-msg');
+
+        const resultModal = document.getElementById('result-modal');
+        const modalCard = document.getElementById('modal-card');
+        const modalEmoji = document.getElementById('modal-emoji');
+        const modalTitle = document.getElementById('modal-title');
+        const modalSubtitle = document.getElementById('modal-subtitle');
+        const modalScore = document.getElementById('modal-score');
+        const modalTarget = document.getElementById('modal-target');
+        const modalBest = document.getElementById('modal-best');
+        const modalActionBtn = document.getElementById('modal-action-btn');
+
+        /**
+         * ==========================================
+         * 4. 工具函式
+         * ==========================================
+         */
+        const delay = (ms) => new Promise(res => setTimeout(res, ms));
+
+        function showToast(text, duration = 1300) {
+            toastMsg.textContent = text;
+            toastMsg.classList.remove('opacity-0', '-translate-y-2');
+            toastMsg.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => {
+                toastMsg.classList.add('opacity-0', '-translate-y-2');
+                toastMsg.classList.remove('opacity-100', 'translate-y-0');
+            }, duration);
+        }
+
+        function updateUI() {
+            uiLevel.textContent = level;
+            uiMoves.textContent = movesLeft;
+            uiScore.textContent = score.toLocaleString();
+            
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem(STORAGE_BEST_KEY, String(bestScore));
+            }
+            uiBest.textContent = bestScore.toLocaleString();
+
+            uiTargetText.textContent = `${score.toLocaleString()} / ${targetScore.toLocaleString()}`;
+            const pct = Math.min(100, Math.round((score / targetScore) * 100));
+            uiProgress.style.width = `${pct}%`;
+
+            // 步數少於 5 時顯示紅色警告
+            if (movesLeft <= 5) {
+                uiMoves.classList.remove('text-amber-300');
+                uiMoves.classList.add('text-rose-400');
+            } else {
+                uiMoves.classList.add('text-amber-300');
+                uiMoves.classList.remove('text-rose-400');
+            }
+        }
+
+        function clearHint() {
+            hintCells.forEach(pos => {
+                if (board[pos.r] && board[pos.r][pos.c] && board[pos.r][pos.c].el) {
+                    board[pos.r][pos.c].el.classList.remove('hint');
+                }
+            });
+            hintCells = [];
+        }
+
+        /**
+         * ==========================================
+         * 5. 棋盤初始化與渲染
+         * ==========================================
+         */
+        function buildGridBackground() {
+            gridBg.innerHTML = '';
+            for (let i = 0; i < ROWS * COLS; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell-bg';
+                gridBg.appendChild(cell);
+            }
+        }
+
+        function createGemElement(gem, r, c, startRow = r) {
+            const el = document.createElement('div');
+            el.className = 'gem';
+            el.dataset.id = gem.id;
+            el.style.left = `${c * 12.5}%`;
+            el.style.top = `${startRow * 12.5}%`;
+
+            const info = GEM_TYPES[gem.type];
+            const inner = document.createElement('div');
+            inner.className = 'gem-inner';
+            inner.style.background = info.bg;
+            inner.innerHTML = info.svg;
+
+            applySpecialVisual(inner, gem.special);
+            el.appendChild(inner);
+
+            // 綁定指標事件（同時支援滑鼠與觸控）
+            el.addEventListener('pointerdown', (e) => onGemPointerDown(e, gem));
+
+            gemsLayer.appendChild(el);
+            return el;
+        }
+
+        function applySpecialVisual(innerEl, special) {
+            innerEl.classList.remove('special-h', 'special-v', 'special-bomb');
+            const oldBadge = innerEl.querySelector('.special-badge');
+            if (oldBadge) oldBadge.remove();
+
+            if (!special) return;
+            const badge = document.createElement('div');
+            badge.className = 'special-badge';
+
+            if (special === 'h') {
+                innerEl.classList.add('special-h');
+                badge.textContent = '↔';
+            } else if (special === 'v') {
+                innerEl.classList.add('special-v');
+                badge.textContent = '↕';
+            } else if (special === 'bomb') {
+                innerEl.classList.add('special-bomb');
+                badge.textContent = '💣';
+            }
+            innerEl.appendChild(badge);
+        }
+
+        function findGemPosition(gem) {
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c] === gem) return { r, c };
+                }
+            }
+            return null;
+        }
+
+        function updateGemPositionDOM(gem, r, c) {
+            if (!gem || !gem.el) return;
+            gem.el.style.left = `${c * 12.5}%`;
+            gem.el.style.top = `${r * 12.5}%`;
+        }
+
+        function initLevel(lvl = 1, keepScore = false) {
+            level = lvl;
+            if (!keepScore) {
+                score = 0;
+            }
+            // 關卡目標與步數公式
+            targetScore = keepScore ? score + 1000 + (lvl - 1) * 450 : 1000 + (lvl - 1) * 450;
+            movesLeft = Math.max(15, 22 - Math.floor((lvl - 1) / 3));
+
+            selectedCell = null;
+            isBusy = false;
+            comboCount = 0;
+            clearHint();
+            gemsLayer.innerHTML = '';
+            board = [];
+
+            // 產生不會在開局就直接形成 3 連線的棋盤
+            for (let r = 0; r < ROWS; r++) {
+                board[r] = [];
+                for (let c = 0; c < COLS; c++) {
+                    let type;
+                    do {
+                        type = Math.floor(Math.random() * GEM_TYPES.length);
+                    } while (
+                        (c >= 2 && board[r][c - 1].type === type && board[r][c - 2].type === type) ||
+                        (r >= 2 && board[r - 1][c].type === type && board[r - 2][c].type === type)
+                    );
+
+                    const gem = { id: gemIdCounter++, type, special: null, el: null };
+                    gem.el = createGemElement(gem, r, c, r - 2);
+                    board[r][c] = gem;
+                }
+            }
+
+            // 確保開局至少有一步可走
+            if (!findPossibleMove()) {
+                shuffleBoard(true);
+            }
+
+            // 觸發開局掉落動畫
+            requestAnimationFrame(() => {
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        updateGemPositionDOM(board[r][c], r, c);
+                    }
+                }
+            });
+
+            updateUI();
+        }
+
+        /**
+         * ==========================================
+         * 6. 使用者互動 (點擊、拖曳、觸控滑動)
+         * ==========================================
+         */
+        function onGemPointerDown(e, gem) {
+            if (isBusy) return;
+            sfx.init();
+            const pos = findGemPosition(gem);
+            if (!pos) return;
+
+            dragStartCell = pos;
+            pointerStartPos = { x: e.clientX, y: e.clientY };
+
+            // 處理點擊選取與二次點擊交換
+            if (selectedCell) {
+                if (selectedCell.r === pos.r && selectedCell.c === pos.c) {
+                    // 取消選取
+                    deselectCell();
+                    return;
+                }
+                const dist = Math.abs(selectedCell.r - pos.r) + Math.abs(selectedCell.c - pos.c);
+                if (dist === 1) {
+                    const from = { ...selectedCell };
+                    deselectCell();
+                    dragStartCell = null;
+                    attemptSwap(from.r, from.c, pos.r, pos.c);
+                    return;
+                } else {
+                    deselectCell();
+                }
+            }
+
+            selectCell(pos.r, pos.c);
+            sfx.select();
+        }
+
+        // 監聽全域指標移動以支援滑動/拖曳交換
+        window.addEventListener('pointermove', (e) => {
+            if (!dragStartCell || !pointerStartPos || isBusy) return;
+
+            const dx = e.clientX - pointerStartPos.x;
+            const dy = e.clientY - pointerStartPos.y;
+            const threshold = 24;
+
+            if (Math.abs(dx) > threshold || Math.abs(dy) > threshold) {
+                let targetR = dragStartCell.r;
+                let targetC = dragStartCell.c;
+
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    targetC += dx > 0 ? 1 : -1;
+                } else {
+                    targetR += dy > 0 ? 1 : -1;
+                }
+
+                const from = { ...dragStartCell };
+                dragStartCell = null;
+                pointerStartPos = null;
+                deselectCell();
+
+                if (targetR >= 0 && targetR < ROWS && targetC >= 0 && targetC < COLS) {
+                    attemptSwap(from.r, from.c, targetR, targetC);
+                }
+            }
+        });
+
+        window.addEventListener('pointerup', () => {
+            dragStartCell = null;
+            pointerStartPos = null;
+        });
+
+        function selectCell(r, c) {
+            selectedCell = { r, c };
+            if (board[r][c] && board[r][c].el) {
+                board[r][c].el.classList.add('selected');
+            }
+        }
+
+        function deselectCell() {
+            if (selectedCell && board[selectedCell.r] && board[selectedCell.r][selectedCell.c]) {
+                board[selectedCell.r][selectedCell.c].el.classList.remove('selected');
+            }
+            selectedCell = null;
+        }
+
+        /**
+         * ==========================================
+         * 7. 交換、配對演算法與特殊道具
+         * ==========================================
+         */
+        async function attemptSwap(r1, c1, r2, c2) {
+            if (isBusy) return;
+            isBusy = true;
+            clearHint();
+            sfx.swap();
+
+            // 交換資料與 DOM 位置
+            const gem1 = board[r1][c1];
+            const gem2 = board[r2][c2];
+            board[r1][c1] = gem2;
+            board[r2][c2] = gem1;
+            updateGemPositionDOM(gem1, r2, c2);
+            updateGemPositionDOM(gem2, r1, c1);
+
+            await delay(220);
+
+            const matchGroups = findMatchGroups();
+
+            if (matchGroups.length === 0) {
+                // 無效交換：彈回並震動
+                sfx.invalid();
+                boardContainer.classList.remove('shake');
+                void boardContainer.offsetWidth; // 強制重繪
+                boardContainer.classList.add('shake');
+
+                board[r1][c1] = gem1;
+                board[r2][c2] = gem2;
+                updateGemPositionDOM(gem1, r1, c1);
+                updateGemPositionDOM(gem2, r2, c2);
+
+                await delay(220);
+                isBusy = false;
+                return;
+            }
+
+            // 有效交換：扣除步數
+            movesLeft = Math.max(0, movesLeft - 1);
+            comboCount = 0;
+            updateUI();
+
+            await processMatches(matchGroups, { r: r2, c: c2 });
+
+            // 檢查過關或失敗
+            if (score >= targetScore) {
+                await delay(250);
+                showResultModal(true);
+            } else if (movesLeft <= 0) {
+                await delay(250);
+                showResultModal(false);
+            } else {
+                // 自動偵測死局
+                if (!findPossibleMove()) {
+                    await delay(300);
+                    showToast('無可用移動，自動重新洗牌！', 1600);
+                    await shuffleBoard();
+                }
+            }
+
+            isBusy = false;
+        }
+
+        function findMatchGroups() {
+            const groups = [];
+
+            // 橫向掃描
+            for (let r = 0; r < ROWS; r++) {
+                let run = [{ r, c: 0 }];
+                for (let c = 1; c < COLS; c++) {
+                    if (board[r][c] && board[r][c - 1] && board[r][c].type === board[r][c - 1].type) {
+                        run.push({ r, c });
+                    } else {
+                        if (run.length >= 3) groups.push({ cells: run, dir: 'h' });
+                        run = [{ r, c }];
+                    }
+                }
+                if (run.length >= 3) groups.push({ cells: run, dir: 'h' });
+            }
+
+            // 直向掃描
+            for (let c = 0; c < COLS; c++) {
+                let run = [{ r: 0, c }];
+                for (let r = 1; r < ROWS; r++) {
+                    if (board[r][c] && board[r - 1][c] && board[r][c].type === board[r - 1][c].type) {
+                        run.push({ r, c });
+                    } else {
+                        if (run.length >= 3) groups.push({ cells: run, dir: 'v' });
+                        run = [{ r, c }];
+                    }
+                }
+                if (run.length >= 3) groups.push({ cells: run, dir: 'v' });
+            }
+
+            return groups;
+        }
+
+        async function processMatches(initialGroups, preferredSpot = null) {
+            let currentGroups = initialGroups;
+
+            while (currentGroups.length > 0) {
+                comboCount++;
+                sfx.match(comboCount);
+
+                const toRemove = new Set();
+                const specialsToCreate = []; // { r, c, type, special }
+
+                // 分析配對組別與是否生成特殊道具
+                for (const group of currentGroups) {
+                    const len = group.cells.length;
+                    for (const cell of group.cells) {
+                        toRemove.add(`${cell.r},${cell.c}`);
+                    }
+
+                    if (len >= 4) {
+                        let spot = group.cells[Math.floor(len / 2)];
+                        if (preferredSpot) {
+                            const found = group.cells.find(p => p.r === preferredSpot.r && p.c === preferredSpot.c);
+                            if (found) spot = found;
+                        }
+                        const gem = board[spot.r][spot.c];
+                        if (gem) {
+                            specialsToCreate.push({
+                                r: spot.r,
+                                c: spot.c,
+                                type: gem.type,
+                                special: len >= 5 ? 'bomb' : group.dir
+                            });
+                        }
+                    }
+                }
+
+                // 展開特殊道具的連鎖消除範圍
+                const processedSpecials = new Set();
+                let triggeredBombSound = false;
+                const queue = Array.from(toRemove);
+
+                while (queue.length > 0) {
+                    const key = queue.shift();
+                    if (processedSpecials.has(key)) continue;
+                    const [r, c] = key.split(',').map(Number);
+                    const gem = board[r][c];
+                    if (gem && gem.special) {
+                        processedSpecials.add(key);
+                        triggeredBombSound = true;
+
+                        if (gem.special === 'h') {
+                            for (let cc = 0; cc < COLS; cc++) {
+                                const k = `${r},${cc}`;
+                                if (!toRemove.has(k)) {
+                                    toRemove.add(k);
+                                    queue.push(k);
+                                }
+                            }
+                        } else if (gem.special === 'v') {
+                            for (let rr = 0; rr < ROWS; rr++) {
+                                const k = `${rr},${c}`;
+                                if (!toRemove.has(k)) {
+                                    toRemove.add(k);
+                                    queue.push(k);
+                                }
+                            }
+                        } else if (gem.special === 'bomb') {
+                            for (let rr = Math.max(0, r - 1); rr <= Math.min(ROWS - 1, r + 1); rr++) {
+                                for (let cc = Math.max(0, c - 1); cc <= Math.min(COLS - 1, c + 1); cc++) {
+                                    const k = `${rr},${cc}`;
+                                    if (!toRemove.has(k)) {
+                                        toRemove.add(k);
+                                        queue.push(k);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (triggeredBombSound) sfx.bomb();
+
+                // 計算分數
+                const removedCount = toRemove.size;
+                const earned = removedCount * 50 * comboCount;
+                score += earned;
+                updateUI();
+
+                // 計算中心位置顯示浮動分數與連擊文字
+                let sumR = 0, sumC = 0;
+                toRemove.forEach(key => {
+                    const [r, c] = key.split(',').map(Number);
+                    sumR += r;
+                    sumC += c;
+                    const gem = board[r][c];
+                    if (gem && gem.el) {
+                        gem.el.classList.add('matched');
+                        spawnParticles(r, c, GEM_TYPES[gem.type].particle);
+                    }
+                });
+
+                const avgR = sumR / removedCount;
+                const avgC = sumC / removedCount;
+                const label = comboCount > 1 ? `+${earned}  Combo x${comboCount}!` : `+${earned}`;
+                spawnFloatingText(avgR, avgC, label, comboCount > 1 ? '#fde047' : '#ffffff');
+
+                await delay(270);
+
+                // 移除 DOM 節點與資料
+                toRemove.forEach(key => {
+                    const [r, c] = key.split(',').map(Number);
+                    if (board[r][c] && board[r][c].el) {
+                        board[r][c].el.remove();
+                    }
+                    board[r][c] = null;
+                });
+
+                // 生成新獲得的特殊道具
+                specialsToCreate.forEach(sp => {
+                    if (!board[sp.r][sp.c]) {
+                        const newGem = { id: gemIdCounter++, type: sp.type, special: sp.special, el: null };
+                        newGem.el = createGemElement(newGem, sp.r, sp.c, sp.r);
+                        board[sp.r][sp.c] = newGem;
+                    }
+                });
+
+                // 重力掉落與頂部補齊
+                applyGravityAndRefill();
+                await delay(300);
+
+                preferredSpot = null;
+                currentGroups = findMatchGroups();
+            }
+        }
+
+        function applyGravityAndRefill() {
+            for (let c = 0; c < COLS; c++) {
+                let writeRow = ROWS - 1;
+
+                // 現有寶石下移
+                for (let r = ROWS - 1; r >= 0; r--) {
+                    if (board[r][c]) {
+                        if (r !== writeRow) {
+                            board[writeRow][c] = board[r][c];
+                            board[r][c] = null;
+                            updateGemPositionDOM(board[writeRow][c], writeRow, c);
+                        }
+                        writeRow--;
+                    }
+                }
+
+                // 頂部生成新寶石
+                let spawnOffset = 1;
+                for (let r = writeRow; r >= 0; r--) {
+                    const type = Math.floor(Math.random() * GEM_TYPES.length);
+                    const gem = { id: gemIdCounter++, type, special: null, el: null };
+                    gem.el = createGemElement(gem, r, c, -spawnOffset);
+                    board[r][c] = gem;
+                    spawnOffset++;
+
+                    // 下一幀觸發掉落動畫
+                    const targetRow = r;
+                    const targetCol = c;
+                    requestAnimationFrame(() => {
+                        requestAnimationFrame(() => {
+                            updateGemPositionDOM(gem, targetRow, targetCol);
+                        });
+                    });
+                }
+            }
+        }
+
+        /**
+         * ==========================================
+         * 8. 死局偵測、提示系統與洗牌
+         * ==========================================
+         */
+        function findPossibleMove() {
+            const dirs = [{ dr: 0, dc: 1 }, { dr: 1, dc: 0 }];
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    for (const { dr, dc } of dirs) {
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr < ROWS && nc < COLS) {
+                            // 模擬交換
+                            const tmp = board[r][c];
+                            board[r][c] = board[nr][nc];
+                            board[nr][nc] = tmp;
+
+                            const hasMatch = findMatchGroups().length > 0;
+
+                            // 還原
+                            board[nr][nc] = board[r][c];
+                            board[r][c] = tmp;
+
+                            if (hasMatch) {
+                                return [{ r, c }, { r: nr, c: nc }];
+                            }
+                        }
+                    }
+                }
+            }
+            return null;
+        }
+
+        function showHint() {
+            if (isBusy) return;
+            clearHint();
+            const move = findPossibleMove();
+            if (move) {
+                hintCells = move;
+                move.forEach(p => {
+                    if (board[p.r][p.c] && board[p.r][p.c].el) {
+                        board[p.r][p.c].el.classList.add('hint');
+                    }
+                });
+                sfx.select();
+            } else {
+                showToast('找不到可消除組合，重新洗牌中...');
+                shuffleBoard();
+            }
+        }
+
+        async function shuffleBoard(silent = false) {
+            const types = [];
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c]) types.push(board[r][c].type);
+                }
+            }
+
+            // Fisher-Yates 洗牌直到至少有一個可移動解且無直接三連
+            for (let attempt = 0; attempt < 25; attempt++) {
+                for (let i = types.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [types[i], types[j]] = [types[j], types[i]];
+                }
+
+                let idx = 0;
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        board[r][c].type = types[idx++];
+                    }
+                }
+                if (findMatchGroups().length === 0 && findPossibleMove()) {
+                    break;
+                }
+            }
+
+            // 更新畫面
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const gem = board[r][c];
+                    const inner = gem.el.querySelector('.gem-inner');
+                    const info = GEM_TYPES[gem.type];
+                    inner.style.background = info.bg;
+                    inner.innerHTML = info.svg;
+                    applySpecialVisual(inner, gem.special);
+                }
+            }
+
+            if (!silent) {
+                await delay(300);
+            }
+        }
+
+        /**
+         * ==========================================
+         * 9. 視覺特效 (粒子與浮動文字)
+         * ==========================================
+         */
+        function spawnParticles(r, c, color) {
+            const centerX = (c + 0.5) * 12.5;
+            const centerY = (r + 0.5) * 12.5;
+            const count = 6;
+
+            for (let i = 0; i < count; i++) {
+                const p = document.createElement('div');
+                p.className = 'particle';
+                const size = 5 + Math.random() * 6;
+                p.style.width = `${size}px`;
+                p.style.height = `${size}px`;
+                p.style.background = color;
+                p.style.boxShadow = `0 0 8px ${color}`;
+                p.style.left = `${centerX}%`;
+                p.style.top = `${centerY}%`;
+
+                const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+                const dist = 28 + Math.random() * 28;
+                p.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
+                p.style.setProperty('--ty', `${Math.sin(angle) * dist}px`);
+
+                gemsLayer.appendChild(p);
+                setTimeout(() => p.remove(), 560);
+            }
+        }
+
+        function spawnFloatingText(r, c, text, color) {
+            const el = document.createElement('div');
+            el.className = 'floating-text text-lg sm:text-xl';
+            el.textContent = text;
+            el.style.color = color;
+            el.style.left = `${Math.max(18, Math.min(82, (c + 0.5) * 12.5))}%`;
+            el.style.top = `${(r + 0.5) * 12.5}%`;
+            gemsLayer.appendChild(el);
+            setTimeout(() => el.remove(), 960);
+        }
+
+        /**
+         * ==========================================
+         * 10. 結算彈窗與按鈕事件
+         * ==========================================
+         */
+        function showResultModal(isWin) {
+            if (isWin) {
+                sfx.win();
+                modalEmoji.textContent = '🎉';
+                modalTitle.textContent = `第 ${level} 關過關！`;
+                modalSubtitle.textContent = '太厲害了！繼續挑戰更高分數吧！';
+                modalActionBtn.textContent = '前往下一關 🚀';
+                modalActionBtn.className = 'btn-candy w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-500 text-slate-950 font-black text-lg border border-white/40';
+                modalActionBtn.onclick = () => {
+                    hideResultModal();
+                    initLevel(level + 1, true);
+                };
+            } else {
+                sfx.lose();
+                modalEmoji.textContent = '😢';
+                modalTitle.textContent = '步數用盡';
+                modalSubtitle.textContent = '差一點就成功了，再試一次吧！';
+                modalActionBtn.textContent = '重新挑戰本關 🔄';
+                modalActionBtn.className = 'btn-candy w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 text-white font-black text-lg border border-white/40';
+                modalActionBtn.onclick = () => {
+                    hideResultModal();
+                    initLevel(1, false);
+                };
+            }
+
+            modalScore.textContent = score.toLocaleString();
+            modalTarget.textContent = targetScore.toLocaleString();
+            modalBest.textContent = bestScore.toLocaleString();
+
+            resultModal.classList.remove('hidden');
+            resultModal.classList.add('flex');
+            requestAnimationFrame(() => {
+                modalCard.classList.remove('scale-95');
+                modalCard.classList.add('scale-100');
+            });
+        }
+
+        function hideResultModal() {
+            modalCard.classList.remove('scale-100');
+            modalCard.classList.add('scale-95');
+            resultModal.classList.add('hidden');
+            resultModal.classList.remove('flex');
+        }
+
+        // 綁定 UI 按鈕
+        document.getElementById('btn-hint').addEventListener('click', showHint);
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            if (isBusy) return;
+            sfx.select();
+            initLevel(1, false);
+            showToast('遊戲已重新開始！', 1000);
+        });
+        document.getElementById('btn-mute').addEventListener('click', () => {
+            const muted = sfx.toggleMute();
+            document.getElementById('mute-icon').textContent = muted ? '🔇' : '🔊';
+        });
+
+        // 啟動遊戲
+        buildGridBackground();
+        initLevel(1, false);
+    </script>
+</body>
+</html>
